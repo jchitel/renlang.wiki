@@ -484,6 +484,31 @@ Languages like Java and Kotlin allow you to specify use-site variance to overrid
 
 If Ren is to be a jack of all trades, it needs some form of pointers. We will experiment with several potential models for this to come to a clean decision. Rust will probably provide a lot of inspiration here.
 
+## Member-granular exports
+
+Because we are using structural types (classes, extensions, structs) that have access modifiers, there are sort of two encapsulation mechanisms emerging: access modification and module exports. These two systems should be one.
+
+We should be able to control it at export site and declaration site. The default behavior is as expected: all public/protected members are accessible if the class is exported. Additional properties apply only to public members. Private members are accessible only within the class, and protected members are accessible only to subclasses. You can do the following to public members:
+- declare members with access modifiers to hide them from other modules, but not the current module (`hidden`?).
+- declare the class un-exported, then have a separate export where you specifically choose members to include:
+```
+class MyClass {}
+export MyClass { {...list of members} }
+```
+- the above can also be done for forwarded exports:
+```
+export from "module": MyClass { {...} }
+// or
+export from "module": { MyClass { {...} } }
+```
+
+Once a member has been hidden, it cannot be "unhidden", so this basically means there are three levels of hiding:
+- hiding at declaration site (exposed only to current module)
+- hiding at export site (exposed only to current module and other modules if an additional export is used)
+- hiding at forward site (exposed to modules that directly import it, but not to ones that use the "proxy" module)
+
+Along those lines, we should also have a mechanism of labelling certain modules as "internal" or private to a certain directory, so that way an index module can be the only "gateway" to exports from submodules.
+
 # Tooling
 
 ## Type evaluator
