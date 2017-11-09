@@ -181,7 +181,7 @@ list = { <entry-exp>, ... }
 
 ## Improved type inference
 
-This feature has its own [feature page](wiki/type-inference)
+This feature has its own [feature page](type-inference)
 
 ## Multithreading
 
