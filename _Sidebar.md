@@ -1,7 +1,7 @@
 [**Home**](wiki)
 
 **Language Versions**
-- [v0.1](wiki/Ren-v0.1)
+- [v0.1](Ren-v0.1)
 
 **Future**
-- [Planned Features](wiki/Planned-Features)
+- [Planned Features](Planned-Features)
