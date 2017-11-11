@@ -509,6 +509,86 @@ Once a member has been hidden, it cannot be "unhidden", so this basically means 
 
 Along those lines, we should also have a mechanism of labelling certain modules as "internal" or private to a certain directory, so that way an index module can be the only "gateway" to exports from submodules.
 
+## Type Generation
+
+Type inference is a very powerful tool because it allows the developer to not have to think about declaring a type, and the usage of language constructs instead infers the required types.
+
+We can take this a step further and say that not only can type inference dynamically determine the types of things, it can also "generate" types.
+
+This idea is already present for certain scenarios, for example, every expression with a clear type "generates" a type that will flow to usages of the expression. A function that returns a struct with specific keys will "generate" a struct type containing those keys.
+
+But what if you could make it more generic than that? Take our parser logic for example. In TypeScript we are allowed to specify "key types" (`keyof { ... }`) because all objects are sets of key-value pairs. But in Ren this concept does not map directly to structs. Struct fields are not keys, they are just fields. So this kind of thing:
+
+```typescript
+export function acceptFunctionDeclaration(parser: Parser) {
+    return parser.accept([
+        { name: 'funcToken', type: 'FUNC', definite: true },
+        { name: 'returnType', parse: acceptType, mess: mess.INVALID_RETURN_TYPE },
+        { name: 'functionNameToken', type: 'IDENT', mess: mess.INVALID_FUNCTION_NAME },
+        { name: 'typeParamList', parse: acceptTypeParamList, optional: true },
+        { name: 'paramsList', parse: acceptParameterList, mess: mess.INVALID_PARAMETER_LIST },
+        { name: 'fatArrowToken', type: 'FAT_ARROW', mess: mess.INVALID_FAT_ARROW },
+        { name: 'functionBody', parse: acceptFunctionBody },
+    ], decls.STFunctionDeclaration);
+}
+```
+
+where the specified names are checked against the fields of `STFunctionDeclaration`, does not have a direct counterpart in Ren.
+
+But could it?
+
+```
+export func acceptFunctionDeclaration(Parser parser) => parser.accept([
+    { field: .funcToken, type: 'FUNC', definite: true },
+    { field: .returnType, parse: acceptType, mess: mess.INVALID_RETURN_TYPE },
+    { field: .functionNameToken, type: 'IDENT', mess: mess.INVALID_FUNCTION_NAME },
+    { field: .typeParamList, parse: acceptTypeParamList, optional: true },
+    { field: .paramsList, parse: acceptParameterList, mess: mess.INVALID_PARAMETER_LIST },
+    { field: .fatArrowToken, type: 'FAT_ARROW', mess: mess.INVALID_FAT_ARROW },
+    { field: .functionBody, parse: acceptFunctionBody },
+])
+```
+
+We have omitted the return type of this function, so we are telling the type checker to infer the type. Let's look at the type of `Parser.accept()`:
+
+```
+T accept<T : {}>(SequentialExpansion<T>[] expansions)
+
+interface SequentialExpansion<T : {}, V, F : Field<T>> where T.F : V {
+    F field
+    bool? definite
+    ParserMessage? mess
+    bool? optional
+    (Parser => V)? parse 
+}
+```
+
+There's a bit more to it than that, but this shows enough for our purposes. `SequentialExpansion` has three type parameters:
+- `T : {}`: the type of struct that this expansion will be adding a field to
+- `V`: the type of that field's value, which can be anything
+- `F : Field<T>`: the type of the field's name. The `Field<T>` type is a special type that resolves to the set of fields in `T`, where a "field" in this case is a reflected type from the type of the struct.
+
+The little `where` clause after the type parameters is what ties it all together. This is a constraint specifying a relationship between type parameters. It says that the value of field `F` on type `T` is assignable to type `V`.
+
+What all of this means is that when you call `parser.accept()`, the array of `SequentialExpansion` structs that you pass to it will "generate" a struct type based on the type parameters. The type parameters on `SequentialExpansion` will be inferred. Let's look at this expansion:
+
+```
+{ field: .functionBody, parse: acceptFunctionBody }
+```
+
+We need to infer the three parameters. `T` must be a struct, it must have `F` as a field, and the type of field `F` must be of type `V`, which can be anything. `F` must be a field of `T`, its type must be `V`, and its name is specified by the `name` field, which is `.functionBody`. So we are able to infer so far that `T` is a struct with a field `functionBody` with type `V`. `V` can be anything, and its type comes from the return type of `parse`, which we will say is called `FunctionBody`. So now we have fully inferred `T` as `{ FunctionBody functionBody }`. This type was "generated" from a generic type with a constraint.
+
+We can expand this to the other kinds of expansions:
+- expansions with `type` or `image` are looking for tokens, so we can say that the type of those fields must be `Token`.
+- expansions with `optional` are optional, so we can say that the type of those fields must be an optional of whatever the type is.
+- expansions that specify repetitions must be an array of whatever the type is, likewise with repetitions.
+
+These type constraints should be able to support all of these cases and more. Effectively what this boils down to is the ability to add constraints that specify relationships between type parameters, and type inference that takes these constraints into account. The existing type constraints that we have for type parameters technically fall into this umbrella, but they are a simpler form that can only apply to the one parameter, and are one-sided.
+
+This feature applies particularly well to any kind of parsing or deserialization.
+
+It would also be nice if you could "get" types from structured types. For example, as in the above case, we don't specify a return type on the function because we want it to be inferred. But what if we want to get that return type? We should be able to say something along the lines of `type (Parser => returnType) = typeof(<func>)` to say "given the type of this function, get the return type". This is basically just type destructuring. Fantastic idea.
+
 # Tooling
 
 ## Type evaluator
