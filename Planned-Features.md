@@ -589,6 +589,14 @@ This feature applies particularly well to any kind of parsing or deserialization
 
 It would also be nice if you could "get" types from structured types. For example, as in the above case, we don't specify a return type on the function because we want it to be inferred. But what if we want to get that return type? We should be able to say something along the lines of `type (Parser => returnType) = typeof(<func>)` to say "given the type of this function, get the return type". This is basically just type destructuring. Fantastic idea.
 
+## Inferred and Simplified Type Constraints
+
+Having done some pretty complex typing with TS now, I can now say that it is *exceedingly* annoying to specify type constraints with heavily nested or extended types.
+
+For one thing, every time you specify a type constraint on a type, everything that uses that type now has to specify the constraint. On the surface, these constraints likely end at a function, making it nice for the developer because function type arguments can be inferred. But this should also be a thing for type definitions. Not sure how that should look yet, but we need to be able to infer type arguments for type definitions so that the only place you need to explicitly specify them is at the actual definition of the type parameters.
+
+Likewise, mapped types are awesome, and we should have something like them. But man, are they verbose, especially for the use case that I was using them on, which was constraining the type of a specific property. This should not be so. What should happen is that you specify the type parameters, and if the constraints are simple, you specify them in-place. But for complex constraints, we should have a where clause (similar to the above proposal) which can specify relationships between two or more type parameters. From how the constraint is written, it should be inferred what the types of the parameters are.
+
 # Tooling
 
 ## Type evaluator
